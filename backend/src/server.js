@@ -1,0 +1,117 @@
+const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const connectDB = require("./config/db");
+const authRoutes = require("./routes/auth");
+const newsRoutes = require("./routes/news");
+const postRoutes = require("./routes/posts");
+const uploadRoutes = require("./routes/upload");
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Security headers (allow cross-origin uploaded images)
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+
+// CORS
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173,http://localhost:4321")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const isDev = (process.env.NODE_ENV || "development") !== "production";
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      if (isDev && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
+        return callback(null, true);
+      }
+      const err = new Error("Origin not allowed by CORS");
+      err.statusCode = 403;
+      return callback(err);
+    },
+    credentials: true,
+  })
+);
+
+// Rate limiting
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { message: "Too many login attempts. Please try again later." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use("/api", apiLimiter);
+app.use("/api/auth/login", loginLimiter);
+
+// Body parsing
+app.use(express.json({ limit: "2mb" }));
+
+// Static uploaded images
+app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
+
+// Health check
+app.get("/api/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    service: "kannada-news-backend",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Routes
+app.use("/api/auth", authRoutes);
+app.use("/api/news", newsRoutes);
+app.use("/api/posts", postRoutes);
+app.use("/api/upload", uploadRoutes);
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
+});
+
+// Error handler
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  const status = err.statusCode || 500;
+  res.status(status).json({
+    message: err.message || "Internal server error",
+  });
+});
+
+async function start() {
+  if (!process.env.JWT_SECRET) {
+    console.warn("WARNING: JWT_SECRET is not set. Set it in backend/.env before using auth.");
+  }
+  try {
+    await connectDB();
+    app.listen(PORT, () => {
+      console.log(`Backend running at http://localhost:${PORT}`);
+    });
+  } catch (err) {
+    console.error("Failed to start server:", err.message);
+    process.exit(1);
+  }
+}
+
+start();

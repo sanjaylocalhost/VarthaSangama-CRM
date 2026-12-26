@@ -1,0 +1,10 @@
+{
+  "services": {
+    "admin": { "root": "admin/" },
+    "backend": { "root": "backend/" }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "admin" } }
+  ]
+}

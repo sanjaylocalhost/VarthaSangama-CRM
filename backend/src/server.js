@@ -1,4 +1,5 @@
 const path = require("path");
+const os = require("os");
 require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const express = require("express");
 const cors = require("cors");
@@ -67,8 +68,11 @@ app.use("/api/auth/login", loginLimiter);
 // Body parsing
 app.use(express.json({ limit: "2mb" }));
 
-// Static uploaded images
-app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
+// Static uploaded images (note: Vercel /tmp is ephemeral)
+const uploadDir = process.env.VERCEL
+  ? path.join(os.tmpdir(), "uploads")
+  : path.resolve(__dirname, "../uploads");
+app.use("/uploads", express.static(uploadDir));
 
 // Health check
 app.get("/api/health", (_req, res) => {
@@ -79,11 +83,21 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+// Ensure DB connection on serverless cold starts
+async function ensureDB(_req, _res, next) {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
 // Routes
-app.use("/api/auth", authRoutes);
-app.use("/api/news", newsRoutes);
-app.use("/api/posts", postRoutes);
-app.use("/api/upload", uploadRoutes);
+app.use("/api/auth", ensureDB, authRoutes);
+app.use("/api/news", ensureDB, newsRoutes);
+app.use("/api/posts", ensureDB, postRoutes);
+app.use("/api/upload", ensureDB, uploadRoutes);
 
 // 404 handler
 app.use((req, res) => {
@@ -114,4 +128,8 @@ async function start() {
   }
 }
 
-start();
+if (!process.env.VERCEL) {
+  start();
+}
+
+module.exports = app;

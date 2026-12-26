@@ -1,12 +1,15 @@
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
 const multer = require("multer");
 const { protect, authorize } = require("../middleware/auth");
 
 const router = express.Router();
 
-const uploadDir = path.resolve(__dirname, "../../uploads");
+const uploadDir = process.env.VERCEL
+  ? path.join(os.tmpdir(), "uploads")
+  : path.resolve(__dirname, "../../uploads");
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }

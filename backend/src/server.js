@@ -9,17 +9,23 @@ const connectDB = require("./config/db");
 const authRoutes = require("./routes/auth");
 const newsRoutes = require("./routes/news");
 const postRoutes = require("./routes/posts");
+const videoRoutes = require("./routes/videos");
+const adRoutes = require("./routes/ads");
 const uploadRoutes = require("./routes/upload");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Security headers (allow cross-origin uploaded images)
+// Security headers (allow cross-origin uploaded images) + block search engine indexing
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
   })
 );
+app.use((_req, res, next) => {
+  res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+  next();
+});
 
 // CORS
 const defaultAllowedOrigins = [
@@ -86,14 +92,23 @@ const apiLimiter = rateLimit({
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
-  message: { message: "Too many login attempts. Please try again later." },
+  max: 10,
+  message: { message: "Too many login attempts. Please try again in 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const twoFaLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { message: "Too many verification attempts. Please try again in 15 minutes." },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
 app.use("/api", apiLimiter);
 app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/2fa", twoFaLimiter);
 
 // Body parsing
 app.use(express.json({ limit: "2mb" }));
@@ -127,6 +142,8 @@ async function ensureDB(_req, _res, next) {
 app.use("/api/auth", ensureDB, authRoutes);
 app.use("/api/news", ensureDB, newsRoutes);
 app.use("/api/posts", ensureDB, postRoutes);
+app.use("/api/videos", ensureDB, videoRoutes);
+app.use("/api/ads", ensureDB, adRoutes);
 app.use("/api/upload", ensureDB, uploadRoutes);
 
 // 404 handler

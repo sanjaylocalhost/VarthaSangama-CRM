@@ -47,6 +47,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
+  verifyTwoFactor: (preAuthToken, code) =>
+    request("/auth/2fa/verify", {
+      method: "POST",
+      body: JSON.stringify({ preAuthToken, code }),
+    }),
   me: () => request("/auth/me"),
 
   // Posts CRUD
@@ -71,6 +76,40 @@ export const api = {
     }),
   deletePost: (id) =>
     request(`/posts/${id}`, {
+      method: "DELETE",
+    }),
+
+  // Videos CRUD
+  getAdminVideos: () => request("/videos/admin/all"),
+  createVideo: (payload) =>
+    request("/videos", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateVideo: (id, payload) =>
+    request(`/videos/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteVideo: (id) =>
+    request(`/videos/${id}`, {
+      method: "DELETE",
+    }),
+
+  // Ads CRUD
+  getAdminAds: () => request("/ads/admin/all"),
+  createAd: (payload) =>
+    request("/ads", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateAd: (id, payload) =>
+    request(`/ads/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteAd: (id) =>
+    request(`/ads/${id}`, {
       method: "DELETE",
     }),
 

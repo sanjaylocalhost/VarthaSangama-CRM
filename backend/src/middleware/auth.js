@@ -15,6 +15,9 @@ async function protect(req, res, next) {
     }
 
     const decoded = jwt.verify(token, secret);
+    if (decoded.type !== "session") {
+      return res.status(401).json({ message: "Two-step verification required." });
+    }
     const user = await User.findById(decoded.id).select("-password");
     if (!user) {
       return res.status(401).json({ message: "User no longer exists." });

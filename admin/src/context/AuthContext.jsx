@@ -36,6 +36,18 @@ export function AuthProvider({ children }) {
 
   async function login(email, password) {
     const data = await api.login(email, password);
+    if (data.requiresTwoFactor || data.requiresTwoFactorSetup) {
+      return data;
+    }
+    if (data.token && data.user) {
+      setToken(data.token);
+      setUser(data.user);
+    }
+    return data;
+  }
+
+  async function verifyTwoFactor(preAuthToken, code) {
+    const data = await api.verifyTwoFactor(preAuthToken, code);
     setToken(data.token);
     setUser(data.user);
     return data.user;
@@ -47,7 +59,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyTwoFactor, logout }}>
       {children}
     </AuthContext.Provider>
   );

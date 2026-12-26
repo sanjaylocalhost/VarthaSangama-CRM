@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const { validateStrongPassword } = require("../utils/security");
 
 const userSchema = new mongoose.Schema(
   {
@@ -19,7 +20,17 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, "Password is required"],
-      minlength: 6,
+      minlength: 12,
+      validate: {
+        validator(value) {
+          // Skip strength check if value is already a bcrypt hash
+          if (typeof value === "string" && /^\$2[aby]\$\d{2}\$/.test(value)) return true;
+          return validateStrongPassword(value).ok;
+        },
+        message(props) {
+          return validateStrongPassword(props.value).message || "Weak password.";
+        },
+      },
       select: false,
     },
     role: {
@@ -27,19 +38,42 @@ const userSchema = new mongoose.Schema(
       enum: ["admin", "editor"],
       default: "editor",
     },
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    lockUntil: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    twoFactorEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    twoFactorSecret: {
+      type: String,
+      default: "",
+      select: false,
+    },
   },
   { timestamps: true }
 );
 
 userSchema.pre("save", async function (next) {
   if (!this.isModified("password")) return next();
-  const salt = await bcrypt.genSalt(10);
+  const salt = await bcrypt.genSalt(12);
   this.password = await bcrypt.hash(this.password, salt);
   next();
 });
 
 userSchema.methods.comparePassword = function (candidatePassword) {
   return bcrypt.compare(candidatePassword, this.password);
+};
+
+userSchema.methods.isLocked = function () {
+  return Boolean(this.lockUntil && this.lockUntil.getTime() > Date.now());
 };
 
 module.exports = mongoose.model("User", userSchema);

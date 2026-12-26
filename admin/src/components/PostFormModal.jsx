@@ -290,7 +290,7 @@ export default function PostFormModal({
                 onChange={(e) => setIsFeatured(e.target.checked)}
                 className="w-4 h-4 accent-red-600"
               />
-              <span>Latest Highlight / Featured</span>
+              <span>Headline (Hero Featured)</span>
             </label>
 
             <div className="ml-auto flex items-center gap-2 text-sm">

@@ -8,7 +8,9 @@ import PostFormModal from "../components/PostFormModal";
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard" },
   { id: "breaking", label: "Breaking News" },
-  { id: "latest", label: "Latest / All News" },
+  { id: "latest", label: "Articles / Headlines" },
+  { id: "videos", label: "YouTube Videos" },
+  { id: "ads", label: "Ads Manager" },
 ];
 
 export default function Dashboard() {
@@ -35,6 +37,24 @@ export default function Dashboard() {
   const [editingPost, setEditingPost] = useState(null);
   const [defaultBreaking, setDefaultBreaking] = useState(false);
   const [defaultFeatured, setDefaultFeatured] = useState(false);
+
+  // Videos state
+  const [videos, setVideos] = useState([]);
+  const [loadingVideos, setLoadingVideos] = useState(false);
+  const [videoTitle, setVideoTitle] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoCategory, setVideoCategory] = useState("karnataka");
+  const [videoDescription, setVideoDescription] = useState("");
+  const [savingVideo, setSavingVideo] = useState(false);
+
+  // Ads state
+  const [ads, setAds] = useState([]);
+  const [loadingAds, setLoadingAds] = useState(false);
+  const [adTitle, setAdTitle] = useState("");
+  const [adImageUrl, setAdImageUrl] = useState("");
+  const [adTargetUrl, setAdTargetUrl] = useState("");
+  const [adPlacement, setAdPlacement] = useState("sidebar");
+  const [savingAd, setSavingAd] = useState(false);
 
   function showToast(message) {
     setToast(message);
@@ -72,8 +92,136 @@ export default function Dashboard() {
   }, [search, categoryFilter, statusFilter, activeTab]);
 
   useEffect(() => {
-    loadPosts();
-  }, [loadPosts]);
+    if (activeTab === "videos") loadVideos();
+    else if (activeTab === "ads") loadAds();
+    else loadPosts();
+  }, [activeTab, loadPosts]);
+
+  const loadVideos = useCallback(async () => {
+    setLoadingVideos(true);
+    setError("");
+    try {
+      const data = await api.getAdminVideos();
+      setVideos(Array.isArray(data.items) ? data.items : []);
+    } catch (err) {
+      setError(err.message || "Failed to load videos.");
+    } finally {
+      setLoadingVideos(false);
+    }
+  }, []);
+
+  const loadAds = useCallback(async () => {
+    setLoadingAds(true);
+    setError("");
+    try {
+      const data = await api.getAdminAds();
+      setAds(Array.isArray(data.items) ? data.items : []);
+    } catch (err) {
+      setError(err.message || "Failed to load ads.");
+    } finally {
+      setLoadingAds(false);
+    }
+  }, []);
+
+  async function handleAddVideo(e) {
+    e.preventDefault();
+    setError("");
+    if (!videoTitle.trim() || !videoUrl.trim()) {
+      setError("Please enter both video title and YouTube link.");
+      return;
+    }
+    setSavingVideo(true);
+    try {
+      await api.createVideo({
+        title: videoTitle.trim(),
+        youtubeUrl: videoUrl.trim(),
+        category: videoCategory,
+        description: videoDescription.trim(),
+        status: "published",
+      });
+      setVideoTitle("");
+      setVideoUrl("");
+      setVideoDescription("");
+      showToast("YouTube video published!");
+      loadVideos();
+    } catch (err) {
+      setError(err.message || "Failed to save video.");
+    } finally {
+      setSavingVideo(false);
+    }
+  }
+
+  async function handleDeleteVideo(vid) {
+    if (!window.confirm(`Delete video "${vid.title}"?`)) return;
+    try {
+      await api.deleteVideo(vid._id);
+      showToast("Video deleted.");
+      loadVideos();
+    } catch (err) {
+      showToast(err.message || "Delete failed.");
+    }
+  }
+
+  async function handleToggleVideoStatus(vid) {
+    const next = vid.status === "published" ? "draft" : "published";
+    try {
+      await api.updateVideo(vid._id, { status: next });
+      showToast(`Video moved to ${next}.`);
+      loadVideos();
+    } catch (err) {
+      showToast(err.message || "Update failed.");
+    }
+  }
+
+  async function handleAddAd(e) {
+    e.preventDefault();
+    setError("");
+    if (!adTitle.trim() || !adImageUrl.trim()) {
+      setError("Please enter both ad title and image URL.");
+      return;
+    }
+    setSavingAd(true);
+    try {
+      await api.createAd({
+        title: adTitle.trim(),
+        imageUrl: adImageUrl.trim(),
+        targetUrl: adTargetUrl.trim(),
+        placement: adPlacement,
+        status: "active",
+      });
+      setAdTitle("");
+      setAdImageUrl("");
+      setAdTargetUrl("");
+      showToast("Ad published!");
+      loadAds();
+    } catch (err) {
+      setError(err.message || "Failed to save ad.");
+    } finally {
+      setSavingAd(false);
+    }
+  }
+
+  async function handleToggleAdStatus(ad) {
+    const next = ad.status === "active" ? "paused" : "active";
+    try {
+      await api.updateAd(ad._id, { status: next });
+      showToast(`Ad set to ${next}.`);
+      loadAds();
+    } catch (err) {
+      showToast(err.message || "Update failed.");
+    }
+  }
+
+  async function handleDeleteAd(ad) {
+    if (!window.confirm(`Delete ad "${ad.title}"?`)) return;
+    try {
+      await api.deleteAd(ad._id);
+      showToast("Ad deleted.");
+      loadAds();
+    } catch (err) {
+      showToast(err.message || "Delete failed.");
+    }
+  }
 
   function openNewPost({ breaking = false, featured = false } = {}) {
     setEditingPost(null);
@@ -199,7 +347,7 @@ export default function Dashboard() {
               }}
               className="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-gray-100 dark:bg-slate-800 text-[#111827] dark:text-slate-100 hover:bg-gray-200 dark:hover:bg-slate-700 transition"
             >
-              + Upload Latest News
+              + Upload Headline
             </button>
           </div>
         </nav>
@@ -249,7 +397,11 @@ export default function Dashboard() {
                 ? "Dashboard"
                 : activeTab === "breaking"
                   ? "Breaking News"
-                  : "Latest / All News"}
+                  : activeTab === "videos"
+                    ? "YouTube Videos"
+                    : activeTab === "ads"
+                      ? "Ads Manager"
+                      : "Articles / Headlines"}
             </h1>
           </div>
 
@@ -295,6 +447,228 @@ export default function Dashboard() {
             </div>
           )}
 
+          {activeTab === "videos" ? (
+            <div className="space-y-6">
+              <form
+                onSubmit={handleAddVideo}
+                className="bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-slate-700 rounded-xl p-5 shadow-sm space-y-4"
+              >
+                <h2 className="text-base font-bold text-[#111827] dark:text-white">
+                  Add YouTube Video
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={videoTitle}
+                    onChange={(e) => setVideoTitle(e.target.value)}
+                    placeholder="Video title (Kannada or English)"
+                    className="md:col-span-2 min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 text-sm"
+                  />
+                  <select
+                    value={videoCategory}
+                    onChange={(e) => setVideoCategory(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-sm"
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c.slug} value={c.slug}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  type="url"
+                  required
+                  value={videoUrl}
+                  onChange={(e) => setVideoUrl(e.target.value)}
+                  placeholder="Paste YouTube link (e.g. https://www.youtube.com/watch?v=... or https://youtu.be/...)"
+                  className="w-full min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 text-sm"
+                />
+                <input
+                  type="text"
+                  value={videoDescription}
+                  onChange={(e) => setVideoDescription(e.target.value)}
+                  placeholder="Short description (optional)"
+                  className="w-full min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={savingVideo}
+                  className="min-h-[42px] px-5 rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-semibold"
+                >
+                  {savingVideo ? "Saving..." : "+ Publish Video"}
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {loadingVideos ? (
+                  <p className="text-sm text-[#4B5563] dark:text-slate-400">Loading videos...</p>
+                ) : videos.length === 0 ? (
+                  <p className="text-sm text-[#4B5563] dark:text-slate-400">
+                    No videos yet. Paste a YouTube link above to publish one!
+                  </p>
+                ) : (
+                  videos.map((vid) => (
+                    <div
+                      key={vid._id}
+                      className="bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-sm flex flex-col"
+                    >
+                      <img
+                        src={vid.thumbnail}
+                        alt={vid.title}
+                        className="w-full aspect-video object-cover bg-slate-900"
+                      />
+                      <div className="p-4 flex-1 flex flex-col gap-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-brand">{getCategoryLabel(vid.category)}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleVideoStatus(vid)}
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                              vid.status === "published"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                            }`}
+                          >
+                            {vid.status}
+                          </button>
+                        </div>
+                        <p className="font-semibold text-sm text-[#111827] dark:text-white line-clamp-2 flex-1">
+                          {vid.title}
+                        </p>
+                        <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-slate-800 text-xs">
+                          <a
+                            href={vid.youtubeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-600 dark:text-blue-400 hover:underline"
+                          >
+                            Open YouTube
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteVideo(vid)}
+                            className="text-red-600 dark:text-red-400 font-semibold hover:underline"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : activeTab === "ads" ? (
+            <div className="space-y-6">
+              <form
+                onSubmit={handleAddAd}
+                className="bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-slate-700 rounded-xl p-5 shadow-sm space-y-4"
+              >
+                <h2 className="text-base font-bold text-[#111827] dark:text-white">
+                  Create Advertisement Banner
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={adTitle}
+                    onChange={(e) => setAdTitle(e.target.value)}
+                    placeholder="Sponsor / Ad title"
+                    className="md:col-span-2 min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 text-sm"
+                  />
+                  <select
+                    value={adPlacement}
+                    onChange={(e) => setAdPlacement(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 text-sm"
+                  >
+                    <option value="sidebar">Sidebar Ad</option>
+                    <option value="top-banner">Top Banner Ad</option>
+                    <option value="in-feed">In-Feed Banner</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input
+                    type="url"
+                    required
+                    value={adImageUrl}
+                    onChange={(e) => setAdImageUrl(e.target.value)}
+                    placeholder="Banner image URL (https://...)"
+                    className="min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 text-sm"
+                  />
+                  <input
+                    type="url"
+                    value={adTargetUrl}
+                    onChange={(e) => setAdTargetUrl(e.target.value)}
+                    placeholder="Click destination URL (https://... optional)"
+                    className="min-h-[42px] rounded-xl border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingAd}
+                  className="min-h-[42px] px-5 rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-semibold"
+                >
+                  {savingAd ? "Saving..." : "+ Publish Ad"}
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {loadingAds ? (
+                  <p className="text-sm text-[#4B5563] dark:text-slate-400">Loading ads...</p>
+                ) : ads.length === 0 ? (
+                  <p className="text-sm text-[#4B5563] dark:text-slate-400">
+                    No ads yet. Add a banner above to display on the website!
+                  </p>
+                ) : (
+                  ads.map((ad) => (
+                    <div
+                      key={ad._id}
+                      className="bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-slate-700 rounded-xl overflow-hidden shadow-sm flex flex-col"
+                    >
+                      <img
+                        src={ad.imageUrl}
+                        alt={ad.title}
+                        className="w-full h-36 object-cover bg-gray-100 dark:bg-slate-800"
+                      />
+                      <div className="p-4 flex-1 flex flex-col gap-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold uppercase text-[#0B3B6B] dark:text-accent">
+                            {ad.placement}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAdStatus(ad)}
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                              ad.status === "active"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                            }`}
+                          >
+                            {ad.status}
+                          </button>
+                        </div>
+                        <p className="font-semibold text-sm text-[#111827] dark:text-white flex-1">
+                          {ad.title}
+                        </p>
+                        <div className="flex items-center justify-end pt-2 border-t border-gray-100 dark:border-slate-800 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAd(ad)}
+                            className="text-red-600 dark:text-red-400 font-semibold hover:underline"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
           {/* Filters */}
           <div className="bg-white dark:bg-[#1E293B] border border-gray-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row gap-3">
             <input
@@ -410,7 +784,7 @@ export default function Dashboard() {
                                   : "bg-gray-100 dark:bg-slate-800 text-gray-500"
                               }`}
                             >
-                              Latest
+                              Headline
                             </button>
                           </div>
                         </td>
@@ -450,6 +824,8 @@ export default function Dashboard() {
               </table>
             </div>
           </div>
+            </>
+          )}
         </main>
       </div>
 

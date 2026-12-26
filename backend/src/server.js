@@ -26,6 +26,8 @@ const defaultAllowedOrigins = [
   "http://localhost:5173",
   "http://localhost:4321",
   "https://varthasangama-crm.vercel.app",
+  "https://varthasangama.com",
+  "https://www.varthasangama.com",
 ];
 
 const envAllowedOrigins = (process.env.ALLOWED_ORIGINS || "")

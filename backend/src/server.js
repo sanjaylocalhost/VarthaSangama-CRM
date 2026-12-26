@@ -22,27 +22,55 @@ app.use(
 );
 
 // CORS
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173,http://localhost:4321")
+const defaultAllowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:4321",
+  "https://varthasangama-crm.vercel.app",
+];
+
+const envAllowedOrigins = (process.env.ALLOWED_ORIGINS || "")
   .split(",")
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/+$/, ""))
   .filter(Boolean);
+
+const allowedOrigins = new Set([...defaultAllowedOrigins, ...envAllowedOrigins]);
+
+if (process.env.VERCEL_URL) {
+  allowedOrigins.add(`https://${process.env.VERCEL_URL}`);
+}
+if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+  allowedOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+}
 
 const isDev = (process.env.NODE_ENV || "development") !== "production";
 
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
+  cors((req, callback) => {
+    const rawOrigin = req.header("Origin");
+    const origin = rawOrigin ? rawOrigin.replace(/\/+$/, "") : "";
+    const reqHost = req.header("x-forwarded-host") || req.header("host") || "";
+
+    let allowed = false;
+    if (!origin || allowedOrigins.has(origin)) {
+      allowed = true;
+    } else if (isDev && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
+      allowed = true;
+    } else {
+      try {
+        if (reqHost && new URL(origin).host === reqHost) {
+          allowed = true;
+        }
+      } catch {
+        allowed = false;
       }
-      if (isDev && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
-        return callback(null, true);
-      }
-      const err = new Error("Origin not allowed by CORS");
-      err.statusCode = 403;
-      return callback(err);
-    },
-    credentials: true,
+    }
+
+    if (allowed) {
+      return callback(null, { origin: true, credentials: true });
+    }
+    const err = new Error("Origin not allowed by CORS");
+    err.statusCode = 403;
+    return callback(err);
   })
 );
 
